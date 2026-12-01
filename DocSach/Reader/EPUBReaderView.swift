@@ -173,9 +173,29 @@ struct EPUBReaderView: View {
                     }
                     .disabled(chapter + 1 >= package.spine.count)
                 }
+                // Chỉnh cỡ chữ nhanh ngay khi đang đọc
+                HStack(spacing: 12) {
+                    Button { fontSize = max(12, fontSize - 1) } label: {
+                        Text("A−").font(.system(size: 15, weight: .semibold))
+                            .frame(width: 54, height: 36)
+                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .disabled(fontSize <= 12)
+                    VStack(spacing: 2) {
+                        Text("Cỡ chữ").font(.caption2).opacity(0.7)
+                        Text("\(Int(fontSize))").font(.headline.monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity)
+                    Button { fontSize = min(40, fontSize + 1) } label: {
+                        Text("A+").font(.system(size: 22, weight: .semibold))
+                            .frame(width: 54, height: 36)
+                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .disabled(fontSize >= 40)
+                }
                 HStack {
                     controlButton("Mục lục", icon: "list.bullet") { showContents = true }
-                    controlButton("Giao diện", icon: "textformat.size") { showSettings = true }
+                    controlButton("Chữ & nền", icon: "textformat.size") { showSettings = true }
                     controlButton(theme.isDark ? "Ngày" : "Đêm", icon: theme.isDark ? "sun.max.fill" : "moon.fill") {
                         themeRaw = theme.isDark ? ReaderTheme.cream.rawValue : ReaderTheme.night.rawValue
                     }
@@ -205,6 +225,7 @@ struct EPUBReaderView: View {
         book.positionFraction = Double(page) / Double(max(pageCount, 1))
         book.progress = overallProgress
         book.lastOpenedAt = Date()
+        try? context.save()   // lưu ngay vị trí đang đọc
     }
 
     private func jump(chapter: Int, fraction: Double) {

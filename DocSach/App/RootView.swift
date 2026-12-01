@@ -73,18 +73,30 @@ struct RootView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await importer.importDocumentsFolder(context: context) } }
+            if phase == .active {
+                Task {
+                    await importer.importDocumentsFolder(context: context)
+                    await rescheduleReminders()
+                }
+            } else {
+                try? context.save()
+            }
         }
         .task {
+            await rescheduleReminders()
             await importer.importBundledSeedBooks(context: context)
             await importer.importStarterPack(context: context)
             await importer.importDocumentsFolder(context: context)
             // Đảm bảo lịch nhắc luôn khớp với khung giờ đã lưu
-            let infos = slots.filter(\.isEnabled).map {
-                ReminderScheduler.SlotInfo(id: $0.id, hour: $0.hour, minute: $0.minute,
-                                           durationMinutes: $0.durationMinutes, label: $0.label)
-            }
-            await ReminderScheduler.reschedule(slots: infos, goalMinutes: goalMinutes)
+            await rescheduleReminders()
         }
+    }
+
+    private func rescheduleReminders() async {
+        let infos = slots.filter(\.isEnabled).map {
+            ReminderScheduler.SlotInfo(id: $0.id, hour: $0.hour, minute: $0.minute,
+                                       durationMinutes: $0.durationMinutes, label: $0.label)
+        }
+        await ReminderScheduler.reschedule(slots: infos, goalMinutes: goalMinutes)
     }
 }

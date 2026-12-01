@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 /// Đọc truyện tranh (CBZ/ZIP ảnh): lật trái-phải, phải-trái (manga) hoặc cuộn dọc.
 struct ComicReaderView: View {
@@ -10,6 +11,7 @@ struct ComicReaderView: View {
     @State private var scrollID: Int?
     @State private var showControls = true
     @State private var mode: ComicMode
+    @Environment(\.modelContext) private var context
 
     init(book: Book, pages: [URL], onClose: @escaping () -> Void) {
         self.book = book
@@ -141,5 +143,6 @@ struct ComicReaderView: View {
         book.progress = pages.isEmpty ? 0 : Double(page + 1) / Double(pages.count)
         book.lastOpenedAt = Date()
         if page == pages.count - 1 { book.isFinished = true }
+        try? context.save()
     }
 }

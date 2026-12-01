@@ -58,7 +58,7 @@ struct ReaderSettingsSheet: View {
                         Spacer()
                         Text("\(Int(fontSize)) pt").monospacedDigit()
                         Spacer()
-                        Button { fontSize = min(36, fontSize + 1) } label: { Image(systemName: "textformat.size.larger") }
+                        Button { fontSize = min(40, fontSize + 1) } label: { Image(systemName: "textformat.size.larger") }
                             .buttonStyle(.bordered)
                     }
                     Picker("Phông chữ", selection: $fontRaw) {

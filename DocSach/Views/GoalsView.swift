@@ -12,6 +12,7 @@ struct GoalsView: View {
     @State private var editingSlot: ReadingSlot?
     @State private var showNewSlot = false
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
+    @State private var upcoming: [Date] = []
 
     private var todayMinutes: Int {
         let key = ReadingStats.key(for: Date())
@@ -112,10 +113,10 @@ struct GoalsView: View {
                 } header: {
                     Text("Khung giờ đọc")
                 } footer: {
-                    Text("Ứng dụng sẽ nhắc bạn trước mỗi khung giờ 10 phút, mỗi ngày.")
+                    Text("Mỗi ngày, ứng dụng nhắc bạn trước mỗi khung giờ 10 phút và nhắc lần nữa đúng giờ bắt đầu.")
                 }
 
-                Section("Thông báo") {
+                Section {
                     if notificationStatus == .denied {
                         Label("Thông báo đang bị tắt", systemImage: "bell.slash.fill").foregroundStyle(.red)
                         Button("Mở Cài đặt để bật") {
@@ -128,12 +129,26 @@ struct GoalsView: View {
                                 await refresh()
                             }
                         } label: { Label("Cho phép nhắc nhở", systemImage: "bell.badge") }
+                    } else if slots.contains(where: \.isEnabled) && upcoming.isEmpty {
+                        Label("Chưa đặt được lịch nhắc", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Button("Đặt lại lịch nhắc") { Task { await refresh() } }
                     } else {
                         Label("Nhắc nhở đang bật", systemImage: "bell.fill").foregroundStyle(.green)
+                    }
+                    if !upcoming.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Các lần nhắc sắp tới").font(.subheadline.weight(.semibold))
+                            ForEach(upcoming.prefix(4), id: \.self) { date in
+                                Text(Self.upcomingText(date)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     Button {
                         Task { await ReminderScheduler.sendTest() }
                     } label: { Label("Gửi thử 1 thông báo (sau 5 giây)", systemImage: "paperplane") }
+                } footer: {
+                    Text("Nếu vẫn không thấy nhắc: vào Cài đặt iPhone → Thông báo → Đọc Sách, bật Cho phép thông báo và Âm thanh. Khi bật chế độ Tập trung (Không làm phiền, Ngủ), hãy thêm Đọc Sách vào danh sách được phép.")
                 }
             }
             .navigationTitle("Mục tiêu")
@@ -172,6 +187,16 @@ struct GoalsView: View {
         }
         await ReminderScheduler.reschedule(slots: infos, goalMinutes: goalMinutes)
         notificationStatus = await ReminderScheduler.authorizationStatus()
+        upcoming = await ReminderScheduler.upcoming()
+    }
+
+    static func upcomingText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.dateFormat = "HH:mm"
+        let cal = Calendar.current
+        let day = cal.isDateInToday(date) ? "hôm nay" : (cal.isDateInTomorrow(date) ? "ngày mai" : "")
+        return "• \(f.string(from: date)) \(day)"
     }
 }
 
@@ -271,6 +296,13 @@ struct SlotEditorView: View {
             context.insert(ReadingSlot(hour: hour, minute: minute, durationMinutes: duration, label: label))
         }
         try? context.save()
+        let all = (try? context.fetch(FetchDescriptor<ReadingSlot>())) ?? []
+        let infos = all.filter(\.isEnabled).map {
+            ReminderScheduler.SlotInfo(id: $0.id, hour: $0.hour, minute: $0.minute,
+                                       durationMinutes: $0.durationMinutes, label: $0.label)
+        }
+        let goal = ReadingStats.currentGoal
+        Task { await ReminderScheduler.reschedule(slots: infos, goalMinutes: goal) }
         dismiss()
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import PDFKit
 
 /// Đọc sách PDF: lật trang ngang hoặc cuộn dọc, chế độ đêm, đèn vàng, kéo thanh để nhảy trang.
@@ -17,6 +18,7 @@ struct PDFReaderView: View {
     @State private var jump = PDFJump(page: 0, token: 0)
     @State private var sliderValue = 0.0
     @State private var isDraggingSlider = false
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         ZStack {
@@ -31,6 +33,7 @@ struct PDFReaderView: View {
                 book.progress = Double(current + 1) / Double(max(total, 1))
                 book.lastOpenedAt = Date()
                 if current == total - 1 { book.isFinished = true }
+                try? context.save()
             }
             .colorInvertIf(night)
             .ignoresSafeArea(edges: .bottom)
@@ -166,7 +169,20 @@ struct PDFKitView: UIViewRepresentable {
         context.coordinator.isVertical = vertical
         if let doc = PDFDocument(url: url) {
             view.document = doc
-            if let page = doc.page(at: min(max(startPage, 0), max(doc.pageCount - 1, 0))) { view.go(to: page) }
+        }
+        // Mở lại đúng trang đang đọc dở: đợi PDFView dựng xong rồi mới nhảy trang,
+        // và bỏ qua báo cáo "trang 1" trong lúc khởi tạo để không ghi đè vị trí cũ.
+        let coordinator = context.coordinator
+        coordinator.isRestoring = true
+        let target = startPage
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            if let doc = view.document, let page = doc.page(at: min(max(target, 0), max(doc.pageCount - 1, 0))) {
+                view.go(to: page)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                coordinator.isRestoring = false
+                coordinator.pageChanged()
+            }
         }
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.pageChanged),
                                                name: .PDFViewPageChanged, object: view)
@@ -174,7 +190,6 @@ struct PDFKitView: UIViewRepresentable {
         tap.numberOfTapsRequired = 1
         tap.delegate = context.coordinator
         view.addGestureRecognizer(tap)
-        DispatchQueue.main.async { context.coordinator.pageChanged() }
         return view
     }
 
@@ -214,6 +229,7 @@ struct PDFKitView: UIViewRepresentable {
         weak var pdfView: PDFView?
         var isVertical: Bool?
         var lastJumpToken = 0
+        var isRestoring = false
 
         init(onPage: @escaping (Int, Int) -> Void, onTap: @escaping () -> Void) {
             self.onPage = onPage
@@ -221,7 +237,7 @@ struct PDFKitView: UIViewRepresentable {
         }
 
         @objc func pageChanged() {
-            guard let view = pdfView, let doc = view.document, let current = view.currentPage else { return }
+            guard !isRestoring, let view = pdfView, let doc = view.document, let current = view.currentPage else { return }
             onPage(doc.index(for: current), doc.pageCount)
         }
 
